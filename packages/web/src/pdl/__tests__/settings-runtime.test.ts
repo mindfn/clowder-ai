@@ -266,6 +266,40 @@ it('keeps native preference getter results fixed after its form changes without 
   }
 });
 
+it('tracks push draft edits through the state read by its view without writing server configuration', async () => {
+  const { dom, w, get, post, action } = await boot();
+  const original = get.getMockImplementation()!;
+  get.mockImplementation((name, params) =>
+    name === '/api/push/status'
+      ? Promise.resolve({
+          capability: { enabled: true },
+          delivery: { lastAttemptAt: null, lastHttpStatus: null },
+          subscription: { count: 0, targets: [] },
+          errorHints: [],
+        })
+      : original(name, params),
+  );
+  action.mockImplementation(async (name) =>
+    name === 'pushClientRead' ? { isSupported: true, permission: 'granted', isSubscribed: false } : undefined,
+  );
+  try {
+    w.eval("go('system')");
+    await w.__settled();
+    const result = w.eval(`
+      const reads = new Set(); READ_SCOPES.push(reads);
+      VM.pushDiag(); READ_SCOPES.pop();
+      const before = stateSnap();
+      INPUTS.vp({target: {dataset: {k: 'pub'}, value: 'synthetic-public-key'}});
+      const changed = stateChanged(before, stateSnap());
+      ({covered: changed.some(key => reads.has(key)), value: VM.pushDiag().vapid.pub});
+    `);
+    expect(result).toEqual({ covered: true, value: 'synthetic-public-key' });
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    dom.window.close();
+  }
+});
+
 it('shows a recoverable status when the connections page fails to render on entry', async () => {
   const { dom, w, get } = await boot();
   const previous = get.getMockImplementation()!;
