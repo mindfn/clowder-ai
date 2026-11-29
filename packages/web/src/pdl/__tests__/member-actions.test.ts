@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { initialState, type StrategyFormState } from '@/components/hub-cat-editor.model';
+import { persistMemberDraft } from '@/components/settings/members/member-editor-state';
 import { refreshCatsNow, saveCatOrder } from '@/hooks/useCatData';
 import { primeCoCreatorConfigCache } from '@/hooks/useCoCreatorConfig';
 import { apiFetch } from '@/utils/api-client';
+import { apiSessionIdentity } from '@/utils/api-session-identity';
 import {
   createNativeMember,
   type MemberSaveUpdate,
@@ -579,6 +581,87 @@ it('retains an acknowledged member revision when an attached config write fails,
     nickname: 'Saved member',
   });
   expect(refreshCatsNow).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  false,
+  true,
+])('saves a freshly opened Google CLI account choice (older rejected draft: %s)', async (cached) => {
+  const old = { ...cats[0], clientId: 'google', carrier: 'acp' as const, accountRef: 'google-old' };
+  const current = { ...old, configurationRevision: 'rev-2' };
+  const form = { ...initialState(current), carrier: 'cli' as const, accountRef: 'google-new' };
+  const key = `member-draft:v1:https://api.test:${apiSessionIdentity.getSnapshot().ownerUserId}:/test/project:${old.id}`;
+  if (cached)
+    persistMemberDraft(key, {
+      version: 1,
+      baseline: old,
+      form: initialState(old),
+      templateId: null,
+      section: 'runtime',
+    });
+  const base = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path, init) => {
+    if (path === '/api/accounts')
+      return Response.json({
+        projectPath: '/test/project',
+        providers: [
+          {
+            ...profiles[0],
+            id: 'google-new',
+            clientId: 'google',
+            builtin: false,
+            agy: { storage: 'cli_file', credentialHome: '/isolated/google' },
+          },
+        ],
+      });
+    if (path === `/api/cats/${old.id}` && init?.method === 'PATCH') {
+      const body = JSON.parse(String(init.body));
+      writes.push({ path: String(path), body });
+      return Response.json({ cat: { ...current, ...body, configurationRevision: 'rev-3' } });
+    }
+    return base(path, init);
+  });
+  await expect(saveMember(form, current, 'rev-2')).resolves.toMatchObject({
+    carrier: 'cli',
+    accountRef: 'google-new',
+    configurationRevision: 'rev-3',
+  });
+  expect(writes).toEqual([
+    {
+      path: `/api/cats/${old.id}`,
+      body: expect.objectContaining({
+        expectedRevision: 'rev-2',
+        carrier: 'cli',
+        accountRef: 'google-new',
+      }),
+    },
+  ]);
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it('retains an uncertain write when a reopened editor observes a newer revision', async () => {
+  const old = cats[0],
+    current = { ...old, configurationRevision: 'rev-2' },
+    form = initialState(current);
+  const key = `member-draft:v1:https://api.test:${apiSessionIdentity.getSnapshot().ownerUserId}:/test/project:${old.id}`;
+  const draft = {
+    version: 1 as const,
+    baseline: old,
+    form,
+    templateId: null,
+    section: 'runtime',
+    pendingWrite: {
+      catId: old.id,
+      create: false,
+      form,
+      payload: { expectedRevision: 'rev-1', nickname: 'Uncertain' },
+      context: {},
+    },
+  };
+  persistMemberDraft(key, draft);
+  await expect(saveMember(form, current, 'rev-2')).rejects.toMatchObject({ code: 'configuration_revision_conflict' });
+  expect(writes).toEqual([]);
+  expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(draft);
 });
 
 it('checks an uncertain create before retrying and adopts its original member without creating another one', async () => {

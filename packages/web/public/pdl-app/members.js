@@ -25,7 +25,7 @@ function bindMembers() {
         failed = true;
       }
       if (['runtime.readError', 'members.loadError', 'memberNew.templatesError'].indexOf(error.message) >= 0)
-        throw new Error(tc(error.message));
+        error.message = tc(error.message);
       throw error;
     }
   }
