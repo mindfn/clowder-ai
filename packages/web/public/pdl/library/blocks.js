@@ -613,6 +613,19 @@ function pvListBody(b, sc, root) {
   const esc = b.searchable ? Object.assign({}, sc, { q: LIST_Q[id] || '' }) : sc;   /* 空列表的说明和操作读得到筛选词（@q）：筛不到时按它做下一步 */
   return lrList(id, items.map(function (it) { return pvRow(b.row, it, root, id); }), { empty: pvText(b.empty, esc, root), emptyActs: b.emptyAction ? pvControl(b.emptyAction, esc, root) : '', rows: b.rows || 0, many: b.expand === 'many', order: b.order ? pv(b.order, sc, root) : null, cls: (b.scroll ? 'vw-scroll scroll' : '') }) + more;   /* rows：最多显示几行，更多在列表里滚动；order：拖动排序交给哪个动作 */
 }
+function pvMarkdown(b, sc, root) {
+  const t = pv(b.text, sc, root), paras = pvList(b.from, sc, root).concat(pvList(b.more, sc, root));
+  if (!t && !paras.length) return '';
+  return mdBody(t, pvList(b.annotations, sc, root), paras, pv(b.clamp, sc, root));
+}
+function pvContent(b, sc, root) {
+  const text = pv(b.text, sc, root), value = pv(b.html, sc, root); if (text == null && value == null) return '';
+  const html = text != null ? mdBody(text, pvList(b.annotations, sc, root)) : annotationHtml(value, pvList(b.annotations, sc, root)); if (b.raw) return html;
+  const f = pvDeep(b.fold, root, sc);   /* 折叠是组件库的 foldBox：长回复用 middle，转来的消息用 bottom */
+  if (f && f.shape === 'middle') return '<div' + pvNote(pv(b.note, sc, root)) + '>' + foldBox('middle', f.key, html) + '</div>';
+  if (f) return foldBox('bottom', f.key, html, { cls: 'msg-body' });
+  return '<div class="msg-body' + (pv(b.clamp, sc, root) ? ' clamp' : '') + '"' + pvNote(pv(b.note, sc, root)) + '>' + html + '</div>';
+}
 Object.assign(PDL_BLOCKS, {
   head: pvHead,
   /* 一排控件：items；或 left / right；foot 还可以带片段 parts */
@@ -871,11 +884,7 @@ Object.assign(PDL_BLOCKS, {
     return b.rows ? '<div class="scroll stick-end vw-code-rows" style="--rows:' + (+b.rows) + '">' + pre + '</div>' : pre;
   },
   /* 正文（Markdown）：一个样子。text 是 Markdown 文字；from 是一组段落；more 是接在后面的段落；clamp 收成几行 */
-  markdown: function (b, sc, root) {
-    const t = pv(b.text, sc, root), paras = pvList(b.from, sc, root).concat(pvList(b.more, sc, root));
-    if (!t && !paras.length) return '';
-    return mdBody(t, pvList(b.annotations, sc, root), paras, pv(b.clamp, sc, root));
-  },
+  markdown: pvMarkdown,
 
   /* 消息流：from 是消息列表，每一项按 kind 分派到 keyed 插槽（默认 chat.node）的节点模板 */
   /* 折叠（同一个组件，两种样式）：bottom 只留开头、底部渐隐、开关是居中的单个 V / ^；middle 留开头和结尾、中间收起、两侧渐隐、开关是右侧的双箭头。
@@ -889,14 +898,7 @@ Object.assign(PDL_BLOCKS, {
   },
   stream: function (b, sc, root) { const id = b.id || 'chat', slot = b.slot || 'chat.node'; return '<div class="stream-list" data-stream="' + h(id) + '" data-own="stream">' + unitsHtml('stream:' + id, pvList(b.from, sc, root), streamUnitKey, function (it, r) { const t = pdlTyped(slot, it.kind); return t ? pvNode(t, it, r) : ''; }, root) + '</div>'; },
   /* 消息正文：内容本身（来自消息的富文本），不是界面标记；clamp 时收成几行 */
-  content: function (b, sc, root) {
-    const text = pv(b.text, sc, root), value = pv(b.html, sc, root); if (text == null && value == null) return '';
-    const html = text != null ? mdBody(text, pvList(b.annotations, sc, root)) : annotationHtml(value, pvList(b.annotations, sc, root)); if (b.raw) return html;
-    const f = pvDeep(b.fold, root, sc);   /* 折叠是组件库的 foldBox：长回复用 middle，转来的消息用 bottom */
-    if (f && f.shape === 'middle') return '<div' + pvNote(pv(b.note, sc, root)) + '>' + foldBox('middle', f.key, html) + '</div>';
-    if (f) return foldBox('bottom', f.key, html, { cls: 'msg-body' });
-    return '<div class="msg-body' + (pv(b.clamp, sc, root) ? ' clamp' : '') + '"' + pvNote(pv(b.note, sc, root)) + '>' + html + '</div>';
-  },
+  content: pvContent,
   search: function (b, sc, root) { return search(b.id, pv(b.placeholder, sc, root), pv(b.value, sc, root), b.input, 'vw-search'); },
   /* 一组选项：radio = 单选（对话区）；opt = 单选（选一个再提交）；check = 勾选 */
   /* 一组选项：默认单选（声明了 value 时选中项来自数据，否则记在本地草稿）；multi = 多选（一项一个勾选）；选项带缩略图（thumb）时画成缩略图单选（外观） */

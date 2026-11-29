@@ -222,6 +222,50 @@ it('hands Markdown source to the body component without parsing during message p
   }
 });
 
+it('keeps header getter results fixed after host receipts change, including an undefined first value', async () => {
+  const { dom, w } = await boot();
+  try {
+    w.headerWorkbench = fixtureWorkbenchSource();
+    const result = w.eval(`
+      receiveChatData({chat: Object.assign({}, chatDataSnapshot.chat, {executions: []}), project: Object.assign({}, chatDataSnapshot.project, {workbench: Object.assign({}, window.headerWorkbench, {tasks: null}), reviews: Object.assign({}, projectData('reviews'), {artifacts: {complete: false}})})});
+      const before = VM.chatHeader();
+      const first = [before.tasksOpen, before.worksCount, before.running];
+      receiveChatData({chat: Object.assign({}, chatDataSnapshot.chat, {executions: [{threadId: chatPort.threadId}]}), project: Object.assign({}, chatDataSnapshot.project, {workbench: Object.assign({}, projectData('workbench'), {tasks: [{status: 'doing'}]}), reviews: Object.assign({}, projectData('reviews'), {artifacts: {complete: true, total: 7}})})});
+      const after = VM.chatHeader();
+      ({first, held: [before.tasksOpen, before.worksCount, before.running], next: [after.tasksOpen, after.worksCount, after.running]});
+    `);
+    expect(result.first).toEqual([undefined, undefined, false]);
+    expect(result.held).toEqual(result.first);
+    expect(result.next).toEqual([1, 7, true]);
+  } finally {
+    dom.window.close();
+  }
+});
+
+it('keeps native preference getter results fixed after its form changes without reading before access', async () => {
+  const { dom, w, action } = await boot();
+  try {
+    action.mockClear();
+    const result = w.eval(`
+      S.nativeSetup = {partners: [{id: 'lazy-partner', runtime: {id: 'test-cli', installed: true}, form: {displayName: 'Lazy', defaultModel: 'original', cliEffort: '', cliConfigArgs: [], accountRef: 'bound-account', configurationSource: 'managed_account'}, selected: true, selectable: true}]};
+      projectionNeeded = new Set();
+      const before = VM.nativeSetup().items[0];
+      const deferred = Array.from(projectionNeeded).filter(k => k.startsWith('memberCatalog:')).length;
+      const first = before.preferences.model;
+      const discovered = Array.from(projectionNeeded).filter(k => k.startsWith('memberCatalog:')).length;
+      S.nativeSetup.partners[0].form.defaultModel = 'changed';
+      const after = VM.nativeSetup().items[0];
+      const result = {first, held: before.preferences.model, next: after.preferences.model, deferred, discovered};
+      projectionNeeded = null;
+      result;
+    `);
+    expect(result).toEqual({ first: 'original', held: 'original', next: 'changed', deferred: 0, discovered: 1 });
+    expect(action.mock.calls.some(([name]) => name === 'memberRuntimeModels')).toBe(false);
+  } finally {
+    dom.window.close();
+  }
+});
+
 it('shows a recoverable status when the connections page fails to render on entry', async () => {
   const { dom, w, get } = await boot();
   const previous = get.getMockImplementation()!;

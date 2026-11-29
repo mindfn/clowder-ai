@@ -698,27 +698,38 @@ window.clowderChat = {
       };
     };
     VM.chatHeader = function () {
+      const held = {};
       return {
         ...chatRead('chatHeader'),
         editing: !!S.renaming,
         panelOpen: !!S.panel,
         get tasksOpen() {
-          const source = projectData('workbench');
-          return source && source.tasks
-            ? source.tasks.filter(function (t) {
-                return t.status !== 'done';
-              }).length
-            : undefined;
+          if (!('tasksOpen' in held)) {
+            const source = projectData('workbench');
+            held.tasksOpen =
+              source && source.tasks
+                ? source.tasks.filter(function (t) {
+                    return t.status !== 'done';
+                  }).length
+                : undefined;
+          }
+          return held.tasksOpen;
         },
         get worksCount() {
-          const source = projectData('reviews');
-          return source && source.artifacts.complete ? source.artifacts.total : undefined;
+          if (!('worksCount' in held)) {
+            const source = projectData('reviews');
+            held.worksCount = source && source.artifacts.complete ? source.artifacts.total : undefined;
+          }
+          return held.worksCount;
         },
         // Someone runs in this conversation: the header's more menu offers stopping the whole conversation.
         get running() {
-          return chatDataSnapshot.chat.executions.some(function (e) {
-            return e.threadId === chatPort.threadId;
-          });
+          if (!('running' in held)) {
+            held.running = chatDataSnapshot.chat.executions.some(function (e) {
+              return e.threadId === chatPort.threadId;
+            });
+          }
+          return held.running;
         },
       };
     };
