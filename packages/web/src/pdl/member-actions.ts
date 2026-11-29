@@ -374,7 +374,17 @@ export async function saveMember(
   const prefix = `member-draft:v1:${API_URL}:${apiSessionIdentity.getSnapshot().ownerUserId}:${accounts.projectPath}:`;
   const sourceKey = baseline?.id ?? 'new';
   let key = prefix + sourceKey;
-  const cached = readMemberDraft(key);
+  let cached = readMemberDraft(key);
+  // A reopened PDL editor observes the current member, not an older rejected draft.
+  // Keep uncertain writes and acknowledged revisions needed to retry attached settings.
+  if (
+    baseline &&
+    cached &&
+    !cached.pendingWrite &&
+    baseline?.configurationRevision === expectedRevision &&
+    cached.baseline?.configurationRevision !== expectedRevision
+  )
+    cached = null;
   const observed = cached ? cached.baseline : baseline;
   if (observed && observed.configurationRevision !== expectedRevision)
     throw Object.assign(new Error('runtime.readError'), { code: 'configuration_revision_conflict' });

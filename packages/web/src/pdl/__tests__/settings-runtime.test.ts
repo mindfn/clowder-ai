@@ -562,6 +562,22 @@ describe('r3b36 member menus through copied controls', () => {
     await w.__settled();
     return env;
   }
+  it('preserves the save conflict code when localizing the owner error', async () => {
+    const { dom, w, action } = await memberEditor();
+    try {
+      action.mockRejectedValueOnce(
+        Object.assign(new Error('runtime.readError'), {
+          code: 'configuration_revision_conflict',
+        }),
+      );
+      await w.eval('FORMS.member()');
+      expect(w.eval('VM.member().form.save.error')).toBe('configuration_revision_conflict');
+      expect(w.document.body.textContent).not.toContain(w.eval("tc('runtime.readError')"));
+    } finally {
+      await w.__settled();
+      dom.window.close();
+    }
+  });
   it('member more opens team or confirms the actual delete and preserves the editor on rejection', async () => {
     const { dom, w, action, data, port, errors } = await memberEditor();
     try {
