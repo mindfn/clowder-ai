@@ -105,7 +105,7 @@ Object.assign(PDL_SCHEMA, {
   chip: { act: 1, args: 1, check: 1, ellip: 1, faint: 1, icon: 1, kind: 1, label: 1, pressed: 1, thumb: 1, tint: 1, tip: 1, tone: 1, when: 1, x: 1 },
   choices: { act: 1, args: 1, from: 1, group: 1, value: 1, variant: R('choices'), when: 1 },
   component: { props: 1, use: 1, when: 1 },
-  content: { annotations: 1, fold: 1, html: 1, note: 1, raw: 1, when: 1 },
+  content: { annotations: 1, fold: 1, html: 1, text: 1, note: 1, raw: 1, when: 1 },
   result: { actions: 1, blocks: 1, key: 1, label: 1, status: ['$', 'approved', 'rejected', 'expired', 'withdrawn', 'closed', 'unconfirmed'], when: 1 },
   tints: { act: 1, args: 1, value: 1, label: 1 },
   toc: { note: 1, when: 1 },   /* 小节目录：条目来自同一视图里带 id 的小节标题（锚点），不另给数据 */
@@ -818,7 +818,7 @@ Object.assign(PDL_BLOCKS, {
   /* 消息导航（右侧细刻度）：一条消息一格；tone u 你 / c 成员 / s 其它，err 有出错、wait 等你回应；older：更早的还没加载 */
   ticks: function (b, sc, root) {
     return ('<nav class="cafe-mini hide-sm" data-note="14" data-tip-group="inline" data-own="ticks" aria-label="' + h(tc('chatNav.label')) + '">') + (pv(b.older, sc, root) ? '<span class="cafe-tick older" data-tip="' + h(tc('chatNav.older')) + '"></span>' : '') +
-      unitsHtml('ticks', pvList(b.from, sc, root), function (x) { return x.mid; }, function (raw, r) { const x = unitsItem(b, raw, r), w = whoInfo(x.from, x.source), tip = x.tip && typeof x.tip === 'object' ? x.tip.prefix + htmlText(mdHtml(x.tip.markdown.filter(Boolean).join('\n'))).slice(0, x.tip.max) : x.tip; return '<button type="button" class="cafe-tick ' + x.tone + (x.err ? ' err' : '') + (x.wait ? ' wait' : '') + '" style="--c:' + h(w.color || 'var(--identity-fallback)') + '" data-act="msgJump" data-mid="' + h(x.mid) + '" data-tip="' + h(tip) + '" aria-label="' + h(x.label) + '"></button>'; }, root, { placeholder: false }) + '</nav>';
+      unitsHtml('ticks', pvList(b.from, sc, root), function (x) { return x.mid; }, function (raw, r) { const x = unitsItem(b, raw, r), w = whoInfo(x.from, x.source), summary = x.tip && typeof x.tip === 'object', tip = summary ? x.tip.prefix : x.tip; return '<button type="button" class="cafe-tick ' + x.tone + (x.err ? ' err' : '') + (x.wait ? ' wait' : '') + '" style="--c:' + h(w.color || 'var(--identity-fallback)') + '" data-act="msgJump" data-mid="' + h(x.mid) + '" data-tip="' + h(tip) + '"' + (summary ? ' data-tip-summary' : '') + ' aria-label="' + h(x.label) + '">' + (summary ? '<template data-tip-summary>' + h(JSON.stringify(x.tip)) + '</template>' : '') + '</button>'; }, root, { placeholder: false }) + '</nav>';
   },
   /* 开始的几种方式（空对话）：图标 · 标题 · 一句话，点了做对应的事 */
   /* 标签编辑器：管理标签、整理未分类、对话设置、信号的标签都是它。项 { id, name, tint, n, on }；
@@ -874,7 +874,7 @@ Object.assign(PDL_BLOCKS, {
   markdown: function (b, sc, root) {
     const t = pv(b.text, sc, root), paras = pvList(b.from, sc, root).concat(pvList(b.more, sc, root));
     if (!t && !paras.length) return '';
-    return '<div class="prose vw-md' + (pv(b.clamp, sc, root) ? ' clamp' : '') + '">' + annotationHtml((t ? mdLite(String(t)) : '') + paras.map(function (x) { return '<p>' + h(x) + '</p>'; }).join(''), pvList(b.annotations, sc, root), true) + '</div>';
+    return mdBody(t, pvList(b.annotations, sc, root), paras, pv(b.clamp, sc, root));
   },
 
   /* 消息流：from 是消息列表，每一项按 kind 分派到 keyed 插槽（默认 chat.node）的节点模板 */
@@ -890,7 +890,8 @@ Object.assign(PDL_BLOCKS, {
   stream: function (b, sc, root) { const id = b.id || 'chat', slot = b.slot || 'chat.node'; return '<div class="stream-list" data-stream="' + h(id) + '" data-own="stream">' + unitsHtml('stream:' + id, pvList(b.from, sc, root), streamUnitKey, function (it, r) { const t = pdlTyped(slot, it.kind); return t ? pvNode(t, it, r) : ''; }, root) + '</div>'; },
   /* 消息正文：内容本身（来自消息的富文本），不是界面标记；clamp 时收成几行 */
   content: function (b, sc, root) {
-    const value = pv(b.html, sc, root); if (value == null) return ''; const html = annotationHtml(value, pvList(b.annotations, sc, root)); if (b.raw) return html;
+    const text = pv(b.text, sc, root), value = pv(b.html, sc, root); if (text == null && value == null) return '';
+    const html = text != null ? mdBody(text, pvList(b.annotations, sc, root)) : annotationHtml(value, pvList(b.annotations, sc, root)); if (b.raw) return html;
     const f = pvDeep(b.fold, root, sc);   /* 折叠是组件库的 foldBox：长回复用 middle，转来的消息用 bottom */
     if (f && f.shape === 'middle') return '<div' + pvNote(pv(b.note, sc, root)) + '>' + foldBox('middle', f.key, html) + '</div>';
     if (f) return foldBox('bottom', f.key, html, { cls: 'msg-body' });
@@ -927,7 +928,7 @@ function pvNodeIn(t, sc, root) {
   const actsCtx = t.acts ? Object.assign({}, P(t.acts.ctx)) : {}; if (t.acts && t.acts.items) actsCtx.menu = menuLive(pvMenu(t.acts.items, actsCtx, root));
   return msgFrame({ frame: t.frame, side: side, surface: t.card ? 'none' : side === 'right' ? 'bubble' : 'bar', running: !!t.running, mid: sc.mid, text: P(t.text), who: P(t.who), time: P(t.time), receivedAt: P(t.receivedAt), badges: P(t.badges), quote: t.quote && pvOk(t.quote.when, sc, root) ? pvDeep(t.quote, root, sc) : null,
     icon: P(t.icon), title: P(t.title), tags: Array.isArray(t.tags) ? t.tags.filter(function (tag) { return pvOk(tag.when, sc, root); }).map(function (tag) { return { icon: P(tag.icon), text: P(tag.text), parts: tag.parts ? pvPart(tag.parts, sc, root) : null }; }) : P(t.tags), chips: (P(t.chips) || []).map(function (xs) { return t.chip ? xs.map(function (x) { return pvArgsObj(t.chip, x, root); }) : xs; }), delivery: pvDeep(t.delivery, root, sc), recv: P(t.recv), from: P(t.from), source: P(t.source), jump: P(t.jump), label: pvAnnot(t.label, sc, root), emph: sc.emph, picking: sc.picking, picked: sc.picked, notes: sc.notes,
-    body: (markdown != null ? mdHtml(markdown) : '') + pvBlocks(t.body, sc, root), below: pvBlocks(t.pre, sc, root) + meta + pvBlocks(t.below, sc, root),
+    body: (markdown != null ? mdBody(markdown) : '') + pvBlocks(t.body, sc, root), below: pvBlocks(t.pre, sc, root) + meta + pvBlocks(t.below, sc, root),
     acts: t.acts ? '<div class="cafe-acts ' + (side === 'right' ? 'mine' : 'theirs') + '" role="toolbar" aria-label="' + h(tc('message.actions')) + '" data-slot-page="' + t.acts.slot + '"' + pvNote(sc.notes && sc.notes.acts) + '>' + pdlTools(t.acts.slot, actsCtx, true) + '</div>' : '' });
 }
 /* 提示胶囊（tone / text / tip / 可关掉）；n > 1 时带一个“第几条 / 共几条”的小标记 */
@@ -1018,3 +1019,7 @@ function restoreFullFloatPos() {
 }
 onRender(restoreFullFloatPos);
 window.addEventListener('resize', restoreFullFloatPos);
+
+/* 引用、输入框预览和主题自有外观共用同一个纯文本摘要组件。 */
+PDL_COMPONENTS.markdownSummary = function (p, sc, root) { return mdSummary(pv(p.text, sc, root), pv(p.markdown, sc, root), pv(p.max, sc, root)); };
+PDL_COMPONENTS.markdownSummary.catalog = { g: 'message', props: { text: '$.md', markdown: true, max: 80 } };

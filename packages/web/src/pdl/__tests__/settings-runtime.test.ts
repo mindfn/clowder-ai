@@ -202,6 +202,26 @@ async function boot(
   return { dom, w, data, voiceState, get, post, action, errors, port };
 }
 
+it('hands Markdown source to the body component without parsing during message projection', async () => {
+  const { dom, w } = await boot();
+  try {
+    w.eval(`
+      window.sourceMessage = Object.assign({}, chatRead('chatStreamParts').item(1), { md: '**原始正文**\\n\\n后续输出', embeds: [] });
+      window.sourceBefore = JSON.stringify(window.sourceMessage);
+      window.projectionParses = 0;
+      const originalMarkdown = mdLite;
+      mdLite = function () { window.projectionParses++; return originalMarkdown.apply(this, arguments); };
+      window.projectedMessage = chatMessageVM(window.sourceMessage);
+    `);
+    expect(w.projectionParses).toBe(0);
+    expect(w.projectedMessage.md).toBe('**原始正文**\n\n后续输出');
+    expect(w.projectedMessage.html).toBeUndefined();
+    expect(JSON.stringify(w.sourceMessage)).toBe(w.sourceBefore);
+  } finally {
+    dom.window.close();
+  }
+});
+
 it('shows a recoverable status when the connections page fails to render on entry', async () => {
   const { dom, w, get } = await boot();
   const previous = get.getMockImplementation()!;

@@ -44,7 +44,7 @@
   },
   "nativeSetup": {
     "accountRequired": "Requires signed-in Google OAuth account",
-    "agyModelPlaceholder": "Enter an actual model ID, e.g. gemini-3.8-flash-high",
+    "agyModelPlaceholder": "Model ID",
     "agyModelHint": "AGY Native requires an actual model ID and does not support leaving it blank to follow tool defaults; reasoning effort is optional.",
     "errors": {
       "agyAccountRequired": "Bind a valid Google OAuth account first (no environment overrides; standalone AGY accounts must be signed in).",

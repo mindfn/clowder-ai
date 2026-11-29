@@ -273,7 +273,6 @@ function chatFindResults() {
       return { mid: m.id, thread: data.threadId };
     });
 }
-const chatMarkdown = new Map();
 function memoryGroupVM(block, read, threadId, key) {
   const group = block.meta.memoryGroup;
   return {
@@ -415,14 +414,8 @@ function chatMessageVM(x) {
         });
       }),
     });
-  let body = chatMarkdown.get(x.mid);
-  if (!body || body.md !== x.md) {
-    body = msgMd({ md: x.md });
-    chatMarkdown.set(x.mid, body);
-  }
   return chatOwnerMessageVM(
     Object.assign({}, x, {
-      html: body.html,
       suggestions: x.watcher ? watcherSuggestions(chatDataSnapshot.chat.threadId, x.mid) : [],
       embeds: x.embeds && x.embeds.concat(watcherRoundEmbed(x)),
     }),
