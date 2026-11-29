@@ -1648,6 +1648,7 @@ function bindMembers() {
         const agyCarrier = (p.runtime && p.runtime.agyCarrier) || '';
         const agyAccounts = p.agyAccounts || [];
         const adjustable = nativePartnerAdjustable(p);
+        let preferences;
         return {
           id: p.id,
           name: p.form.displayName,
@@ -1679,7 +1680,13 @@ function bindMembers() {
           },
           adjusting: adjustable && !!p.adjusting,
           get preferences() {
-            return memberPreferences(p.form, runtimeCatalogState(p.form, '', p.runtime), p.runtime.acpMaxDefault);
+            if (preferences === undefined)
+              preferences = memberPreferences(
+                p.form,
+                runtimeCatalogState(p.form, '', p.runtime),
+                p.runtime.acpMaxDefault,
+              );
+            return preferences;
           },
           state: p.existingId
             ? 'created'

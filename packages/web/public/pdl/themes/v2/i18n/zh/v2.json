@@ -5316,7 +5316,7 @@
     "conflict": "已有同名成员",
     "adjust": "调整",
     "createFailed": "{0}（{1}）创建失败：",
-    "agyModelPlaceholder": "填写实际模型 ID，例如 gemini-3.8-flash-high",
+    "agyModelPlaceholder": "模型 ID",
     "agyModelHint": "AGY Native 必须填写实际模型 ID，不支持留空「跟随工具默认」；思考强度为可选项。",
     "errors": {
       "agyAccountRequired": "请先绑定有效的 Google OAuth 账号（不含环境覆盖；独立 AGY 账号需已完成官方登录）。",
